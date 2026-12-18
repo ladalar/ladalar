@@ -1,0 +1,66 @@
+name: Composer of the Month
+
+on:
+  schedule:
+    - cron: "0 9 1 1-12 *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Preview date in 2027 (YYYY-MM-DD)"
+        required: true
+        default: "2027-01-01"
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-composer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Limit scheduled runs to 2027
+        id: schedule-year
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" && "$(date -u +%Y)" != "2027" ]]; then
+            echo "run_update=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_update=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out repository
+        if: steps.schedule-year.outputs.run_update == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        if: steps.schedule-year.outputs.run_update == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Update poster and README
+        if: steps.schedule-year.outputs.run_update == 'true'
+        shell: bash
+        env:
+          INPUT_DATE: ${{ inputs.date }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            python .github/scripts/update_composer_theme.py --date "$INPUT_DATE"
+          else
+            python .github/scripts/update_composer_theme.py
+          fi
+
+      - name: Create pull request when files changed
+        if: steps.schedule-year.outputs.run_update == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/composer-of-the-month
+          delete-branch: true
+          commit-message: "Update Composer of the Month"
+          title: "Update Composer of the Month"
+          body: "Refresh the automatically generated Composer of the Month poster and profile README."
+          add-paths: |
+            README.md
+            assets/composer-of-the-month.svg
